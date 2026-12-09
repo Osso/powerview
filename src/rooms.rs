@@ -74,7 +74,7 @@ fn format_room_row(room: &Room) -> String {
 
 /// Print the room table with a header.
 fn print_room_table(rooms: &[Room]) {
-    println!("{:<8} {}", "ID", "NAME");
+    println!("{:<8} NAME", "ID");
     for room in rooms {
         println!("{}", format_room_row(room));
     }

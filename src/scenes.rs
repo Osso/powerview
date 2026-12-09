@@ -113,7 +113,7 @@ fn format_scene_row(scene: &Scene) -> String {
 
 /// Print the scene table with a header.
 fn print_scene_table(scenes: &[Scene]) {
-    println!("{:<8} {:<32} {}", "ID", "NAME", "ROOM ID");
+    println!("{:<8} {:<32} ROOM ID", "ID", "NAME");
     for scene in scenes {
         println!("{}", format_scene_row(scene));
     }
