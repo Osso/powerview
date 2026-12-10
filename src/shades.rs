@@ -124,27 +124,15 @@ fn parse_single_shade(value: &Value) -> Result<Shade> {
 
 /// Parse one shade object (the inner record, not the envelope).
 fn parse_shade(value: &Value) -> Result<Shade> {
-    let id = value
-        .get("id")
-        .and_then(Value::as_u64)
-        .context("shade missing `id`")? as u32;
+    let id = u64_field(value, "id").context("shade missing `id`")? as u32;
     let name = value
         .get("name")
         .and_then(Value::as_str)
         .map(decode_name)
         .unwrap_or_default();
-    let room_id = value
-        .get("roomId")
-        .and_then(Value::as_u64)
-        .map(|v| v as u32);
-    let battery_status = value
-        .get("batteryStatus")
-        .and_then(Value::as_u64)
-        .map(|v| v as u8);
-    let battery_strength = value
-        .get("batteryStrength")
-        .and_then(Value::as_u64)
-        .map(|v| v as u32);
+    let room_id = u64_field(value, "roomId").map(|v| v as u32);
+    let battery_status = u64_field(value, "batteryStatus").map(|v| v as u8);
+    let battery_strength = u64_field(value, "batteryStrength").map(|v| v as u32);
     let positions = parse_positions(value.get("positions"));
     let firmware = value.get("firmware").map(format_firmware);
 
@@ -157,6 +145,11 @@ fn parse_shade(value: &Value) -> Result<Shade> {
         positions,
         firmware,
     })
+}
+
+/// Read an unsigned integer field from a JSON object.
+fn u64_field(value: &Value, key: &str) -> Option<u64> {
+    value.get(key).and_then(Value::as_u64)
 }
 
 /// Parse the optional `positions` object into 0..2 position channels.
@@ -224,19 +217,11 @@ fn format_list_table(shades: &[Shade]) -> String {
 
 /// Render a single shade as a list row.
 fn format_list_row(shade: &Shade) -> [String; 5] {
-    let pos = match primary_percent(shade) {
-        Some(p) => p.to_string(),
-        None => "-".to_string(),
-    };
-    let room = shade
-        .room_id
-        .map(|r| r.to_string())
-        .unwrap_or_else(|| "-".to_string());
     [
         shade.id.to_string(),
         shade.name.clone(),
-        room,
-        pos,
+        or_dash(shade.room_id),
+        or_dash(primary_percent(shade)),
         battery_word(shade.battery_status).to_string(),
     ]
 }
@@ -270,38 +255,43 @@ fn format_detail(shade: &Shade) -> String {
     let mut out = String::new();
     out.push_str(&format!("ID:       {}\n", shade.id));
     out.push_str(&format!("Name:     {}\n", shade.name));
-    out.push_str(&format!(
-        "Room ID:  {}\n",
-        shade
-            .room_id
-            .map(|r| r.to_string())
-            .unwrap_or_else(|| "-".to_string())
-    ));
+    out.push_str(&format!("Room ID:  {}\n", or_dash(shade.room_id)));
     out.push_str(&format!(
         "Battery:  {} (strength {})\n",
         battery_word(shade.battery_status),
-        shade
-            .battery_strength
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| "-".to_string())
+        or_dash(shade.battery_strength)
     ));
-    if shade.positions.is_empty() {
-        out.push_str("Position: -\n");
-    } else {
-        for p in &shade.positions {
-            out.push_str(&format!(
-                "Position: posKind{} = {}% (raw {})\n",
-                p.pos_kind,
-                pos_to_percent(p.position),
-                p.position
-            ));
-        }
-    }
+    out.push_str(&format_position_lines(&shade.positions));
     out.push_str(&format!(
         "Firmware: {}\n",
         shade.firmware.as_deref().unwrap_or("-")
     ));
     out
+}
+
+/// Render an optional value, or `-` when it is absent.
+fn or_dash<T: ToString>(value: Option<T>) -> String {
+    value
+        .map(|v| v.to_string())
+        .unwrap_or_else(|| "-".to_string())
+}
+
+/// Render one `Position:` line per channel, or `Position: -` when there are none.
+fn format_position_lines(positions: &[ShadePosition]) -> String {
+    if positions.is_empty() {
+        return "Position: -\n".to_string();
+    }
+    positions
+        .iter()
+        .map(|p| {
+            format!(
+                "Position: posKind{} = {}% (raw {})\n",
+                p.pos_kind,
+                pos_to_percent(p.position),
+                p.position
+            )
+        })
+        .collect()
 }
 
 /// Pretty-print a JSON value to stdout.
